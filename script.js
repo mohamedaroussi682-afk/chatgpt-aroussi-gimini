@@ -18,56 +18,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let conversationHistory = [];
     let isVoiceEnabled = true;
-    let isSpeakEnabled = true; // This will now control speech recognition
+    let isSpeakEnabled = true;
     let speechSynthesis = window.speechSynthesis;
     let voices = [];
     let detectedLanguage = 'ar';
-    let recognition; // Declare SpeechRecognition object
-    let isRecognizing = false; // Track if speech recognition is active
-
-    // Initialize SpeechRecognition
-    if ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) {
-        recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
-        recognition.continuous = false; // Stop after first result
-        recognition.interimResults = false; // Only return final results
-        recognition.lang = detectedLanguage; // Set initial language
-
-        recognition.onstart = () => {
-            isRecognizing = true;
-            speakToggle.classList.add('active');
-            speakToggle.innerHTML = '<i class="fas fa-microphone-slash"></i> استمع... / Listening...';
-            console.log('Speech recognition started.');
-        };
-
-        recognition.onresult = (event) => {
-            const transcript = event.results[0][0].transcript;
-            console.log('Speech recognized:', transcript);
-            userInput.value = transcript; // Put recognized text into input
-            sendMessage(); // Send the recognized text
-        };
-
-        recognition.onend = () => {
-            isRecognizing = false;
-            speakToggle.classList.remove('active');
-            speakToggle.innerHTML = '<i class="fas fa-microphone"></i> تكلم / Speak';
-            console.log('Speech recognition ended.');
-        };
-
-        recognition.onerror = (event) => {
-            console.error('Speech recognition error:', event.error);
-            isRecognizing = false;
-            speakToggle.classList.remove('active');
-            speakToggle.innerHTML = '<i class="fas fa-microphone"></i> تكلم / Speak';
-            if (event.error === 'no-speech') {
-                console.log('No speech detected. Please try again.');
-            }
-        };
-    } else {
-        console.warn('Web Speech API not supported in this browser.');
-        speakToggle.disabled = true; // Disable speak button if not supported
-        speakToggle.innerHTML = '<i class="fas fa-microphone-slash"></i> غير مدعوم / Not Supported';
-    }
-
     let languageNames = {
         'ar': 'العربية',
         'en': 'English',
@@ -137,21 +91,20 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // تفعيل/إلغاء تفعيل التكلم (الآن للتعرف على الكلام)
+    // تفعيل/إلغاء تفعيل التكلم
     speakToggle.addEventListener('click', () => {
-        if (recognition) {
-            if (isRecognizing) {
-                recognition.stop();
-                console.log('Speech recognition stopped by user.');
-            } else {
-                // Stop any ongoing speech synthesis before starting recognition
-                speechSynthesis.cancel();
-                recognition.lang = detectedLanguage; // Set language for recognition
-                recognition.start();
-                console.log('Speech recognition started by user.');
-            }
+        isSpeakEnabled = !isSpeakEnabled;
+        console.log('Speak Toggle clicked. isSpeakEnabled:', isSpeakEnabled);
+        if (isSpeakEnabled) {
+            speakToggle.innerHTML = '<i class="fas fa-microphone-slash"></i> لا تتكلم / Stop Speaking';
+            speakToggle.classList.add('active');
+            // إيقاف أي كلام جاري
+            speechSynthesis.cancel();
         } else {
-            console.warn('Speech recognition not available.');
+            speakToggle.innerHTML = '<i class="fas fa-microphone"></i> تكلم / Speak';
+            speakToggle.classList.remove('active');
+            // إيقاف أي كلام جاري
+            speechSynthesis.cancel();
         }
     });
 
@@ -223,10 +176,7 @@ document.addEventListener('DOMContentLoaded', () => {
         chatMessages.scrollTop = chatMessages.scrollHeight;
         
         if (sender === 'ai' && !isImage) {
-            // Only speak if voice output is enabled
-            if (isVoiceEnabled) {
-                speakText(message);
-            }
+            speakText(message);
         }
     }
 
@@ -289,9 +239,6 @@ document.addEventListener('DOMContentLoaded', () => {
         // كشف لغة الرسالة
         detectedLanguage = detectLanguage(message);
         updateLanguageDisplay();
-        if (recognition) {
-            recognition.lang = detectedLanguage; // Update recognition language
-        }
 
         loadingIndicator.style.display = 'flex';
         sendButton.disabled = true;
@@ -333,9 +280,7 @@ document.addEventListener('DOMContentLoaded', () => {
         imageInput.value = '';
         userInput.style.height = 'auto';
 
-        // Add a language instruction to the user's message for the AI
-        const languageInstruction = { text: `Please respond in ${languageNames[detectedLanguage] || detectedLanguage}.` };
-        const currentMessageContent = [...userParts, languageInstruction, ...imageParts];
+        const currentMessageContent = [...userParts, ...imageParts];
         conversationHistory.push({ role: "user", parts: currentMessageContent });
 
         try {
@@ -394,6 +339,58 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // Speech Recognition setup
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition;
+    let isRecognizing = false;
+
+    if (SpeechRecognition) {
+        recognition = new SpeechRecognition();
+        recognition.continuous = false; // Stop after first result
+        recognition.interimResults = false; // Only return final results
+        recognition.lang = detectedLanguage; // Set initial language
+
+        recognition.onstart = () => {
+            isRecognizing = true;
+            speechInputButton.classList.add('active');
+            speechInputButton.innerHTML = '<i class="fas fa-microphone-alt-slash"></i>';
+            console.log('Speech recognition started.');
+        };
+
+        recognition.onresult = (event) => {
+            const transcript = event.results[0][0].transcript;
+            userInput.value = transcript;
+            console.log('Speech recognized:', transcript);
+            sendMessage(); // Send message after speech is recognized
+        };
+
+        recognition.onerror = (event) => {
+            console.error('Speech recognition error:', event.error);
+            isRecognizing = false;
+            speechInputButton.classList.remove('active');
+            speechInputButton.innerHTML = '<i class="fas fa-microphone"></i>';
+        };
+
+        recognition.onend = () => {
+            isRecognizing = false;
+            speechInputButton.classList.remove('active');
+            speechInputButton.innerHTML = '<i class="fas fa-microphone"></i>';
+            console.log('Speech recognition ended.');
+        };
+
+        speechInputButton.addEventListener('click', () => {
+            if (isRecognizing) {
+                recognition.stop();
+            } else {
+                recognition.lang = detectedLanguage; // Update language before starting
+                recognition.start();
+            }
+        });
+    } else {
+        console.warn('Speech Recognition API not supported in this browser.');
+        speechInputButton.style.display = 'none'; // Hide button if not supported
+    }
+    
     // أحداث الأزرار
     sendButton.addEventListener('click', sendMessage);
     
