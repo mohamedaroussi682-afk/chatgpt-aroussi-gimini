@@ -279,6 +279,25 @@
         .voice-toggle.active {
             background-color: var(--primary-color);
         }
+
+        /* زر التكلم الإضافي */
+        .speak-button {
+            background: none;
+            border: none;
+            color: var(--text-color);
+            cursor: pointer;
+            font-size: 18px;
+            padding: 5px 10px;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-left: 10px;
+        }
+        
+        .speak-button.active {
+            background-color: var(--primary-color);
+        }
         
         /* مؤشر التحميل */
         .loading-indicator {
@@ -334,6 +353,10 @@
             .language-info span {
                 display: none;
             }
+
+            .voice-settings {
+                flex-wrap: wrap;
+            }
         }
     </style>
 </head>
@@ -360,6 +383,10 @@
                 <i class="fas fa-cog"></i>
                 الإعدادات
             </button>
+            <button id="clear-memory-button" class="history-item">
+                <i class="fas fa-eraser"></i>
+                مسح ذاكرة الشات بوت
+            </button>
         </div>
     </div>
     
@@ -379,7 +406,7 @@
                     <i class="fas fa-robot"></i>
                 </div>
                 <div class="message-content">
-                    مرحباً! أنا مساعدك الذكي mohamed aroussi. كيف يمكنني مساعدتك اليوم؟ يمكنني التحدث معك بلغات متعددة والرد على أسئلتك في مختلف المواضيع. هل تريد التحدث عن التكنولوجيا، الفن، العلوم، أو أي موضوع آخر يهمك؟
+                    مرحباً! أنا مساعدك الذكي mohamed aroussi. أنا متخصص في مواضيع التكنولوجيا. يمكنني أيضاً إخبارك بالوقت والتاريخ والأعياد في تونس. كيف يمكنني مساعدتك اليوم؟
                 </div>
             </div>
         </div>
@@ -393,9 +420,13 @@
         </div>
         
         <div class="voice-settings" id="voice-settings">
-            <button id="voice-toggle" class="voice-toggle">
-                <i class="fas fa-volume-mute"></i>
-                تفعيل الصوت / Enable Voice
+            <button id="voice-toggle" class="voice-toggle active">
+                <i class="fas fa-volume-up"></i>
+                إيقاف الصوت / Disable Voice
+            </button>
+            <button id="speak-toggle" class="speak-button">
+                <i class="fas fa-microphone"></i>
+                تكلم / Speak
             </button>
         </div>
         
@@ -405,6 +436,10 @@
                     <i class="fas fa-image"></i>
                 </button>
                 <input type="file" id="image-input" accept="image/*" multiple style="display: none;">
+
+                <button id="speech-input-button" class="icon-button" title="إدخال صوتي / Voice input">
+                
+                </button>
                 
                 <textarea id="user-input" placeholder="اكتب رسالتك هنا... / Type your message here..." rows="1"></textarea>
                 
@@ -417,298 +452,7 @@
         </div>
     </div>
 
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const userInput = document.getElementById('user-input');
-            const sendButton = document.getElementById('send-button');
-            const chatMessages = document.getElementById('chat-messages');
-            const loadingIndicator = document.getElementById('loading-indicator');
-            const imageInput = document.getElementById('image-input');
-            const uploadButton = document.getElementById('upload-button');
-            const voiceToggle = document.getElementById('voice-toggle');
-            const currentLanguageElement = document.getElementById('current-language');
-
-            const API_KEY = "AIzaSyBFtaZHuLrInjxNxiZhW0MuZKnCK6HhaqM";
-            const CONVERSATIONAL_AI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${API_KEY}`;
-            const IMAGE_AI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${API_KEY}`;
-
-            let conversationHistory = [];
-            let isVoiceEnabled = false;
-            let speechSynthesis = window.speechSynthesis;
-            let voices = [];
-            let detectedLanguage = 'ar';
-            let languageNames = {
-                'ar': 'العربية',
-                'en': 'English',
-                'es': 'Español',
-                'fr': 'Français',
-                'de': 'Deutsch',
-                'zh': '中文',
-                'ja': '日本語',
-                'ru': 'Русский',
-                'hi': 'हिन्दी',
-                'pt': 'Português',
-                'it': 'Italiano'
-            };
-
-            // كشف لغة النص تلقائياً
-            function detectLanguage(text) {
-                // تحقق من الحروف العربية
-                if (/[\u0600-\u06FF]/.test(text)) {
-                    return 'ar';
-                }
-                // تحقق من الحروف الصينية/اليابانية
-                if (/[\u4E00-\u9FFF]/.test(text)) {
-                    return 'zh';
-                }
-                // تحقق من الحروف الكورية
-                if (/[\uAC00-\uD7AF]/.test(text)) {
-                    return 'ko';
-                }
-                // تحقق من الحروف اليابانية
-                if (/[\u3040-\u309F]/.test(text)) {
-                    return 'ja';
-                }
-                // تحقق من الحروف السيريلية (الروسية)
-                if (/[\u0400-\u04FF]/.test(text)) {
-                    return 'ru';
-                }
-                
-                // إذا لم تكن أي من اللغات السابقة، نعتبر أنها إنجليزية
-                return 'en';
-            }
-
-            // تهيئة الأصوات مع دعم جميع اللغات
-            function loadVoices() {
-                voices = speechSynthesis.getVoices();
-            }
-
-            speechSynthesis.onvoiceschanged = loadVoices;
-            loadVoices();
-
-            // تفعيل/إلغاء تفعيل الصوت
-            voiceToggle.addEventListener('click', () => {
-                isVoiceEnabled = !isVoiceEnabled;
-                if (isVoiceEnabled) {
-                    voiceToggle.innerHTML = '<i class="fas fa-volume-up"></i> إيقاف الصوت / Disable Voice';
-                    voiceToggle.classList.add('active');
-                } else {
-                    voiceToggle.innerHTML = '<i class="fas fa-volume-mute"></i> تفعيل الصوت / Enable Voice';
-                    voiceToggle.classList.remove('active');
-                    speechSynthesis.cancel();
-                }
-            });
-
-            // تحديث عرض اللغة الحالية
-            function updateLanguageDisplay() {
-                const languageName = languageNames[detectedLanguage] || detectedLanguage;
-                currentLanguageElement.textContent = `اللغة: ${languageName} / Language: ${languageName}`;
-            }
-
-            // تحويل النص إلى كلام مع اختيار الصوت المناسب للغة
-            function speakText(text) {
-                if (!isVoiceEnabled || !speechSynthesis) return;
-                
-                speechSynthesis.cancel();
-                
-                // البحث عن صوت يدعم اللغة المكتشفة
-                const suitableVoices = voices.filter(voice => voice.lang.includes(detectedLanguage));
-                const voice = suitableVoices.length > 0 ? suitableVoices[0] : voices[0];
-                
-                if (!voice) return;
-                
-                const utterance = new SpeechSynthesisUtterance(text);
-                utterance.voice = voice;
-                utterance.rate = 0.9;
-                utterance.pitch = 1;
-                utterance.volume = 1;
-                
-                speechSynthesis.speak(utterance);
-            }
-
-            // عرض الرسائل
-            function displayMessage(sender, message, isImage = false) {
-                const messageElement = document.createElement('div');
-                messageElement.classList.add('message', sender);
-                
-                const avatar = document.createElement('div');
-                avatar.classList.add('avatar');
-                avatar.innerHTML = sender === 'user' ? '<i class="fas fa-user"></i>' : '<i class="fas fa-robot"></i>';
-                
-                const contentElement = document.createElement('div');
-                contentElement.classList.add('message-content');
-                
-                if (isImage) {
-                    const imgElement = document.createElement('img');
-                    imgElement.src = message;
-                    imgElement.alt = `${sender} image`;
-                    contentElement.appendChild(imgElement);
-                } else {
-                    contentElement.textContent = message;
-                }
-                
-                messageElement.appendChild(avatar);
-                messageElement.appendChild(contentElement);
-                chatMessages.appendChild(messageElement);
-                chatMessages.scrollTop = chatMessages.scrollHeight;
-                
-                if (sender === 'ai' && !isImage) {
-                    speakText(message);
-                }
-            }
-
-            // تحميل الصور
-            uploadButton.addEventListener('click', () => imageInput.click());
-
-            async function fileToBase64(file) {
-                return new Promise((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onload = () => resolve(reader.result.split(',')[1]);
-                    reader.onerror = error => reject(error);
-                    reader.readAsDataURL(file);
-                });
-            }
-
-            // إرسال الرسالة
-            async function sendMessage() {
-                const message = userInput.value.trim();
-                const files = imageInput.files;
-
-                if (message === '' && files.length === 0) return;
-
-                const lowerCaseMessage = message.toLowerCase();
-
-                // Check for specific greetings
-                if (lowerCaseMessage === 'السلام عليكم' || lowerCaseMessage === 'hallo' || lowerCaseMessage === 'bonjour' || lowerCaseMessage === 'سلام') {
-                    displayMessage('ai', 'مرحبا معك mohamed aroussi');
-                    userInput.value = '';
-                    imageInput.value = '';
-                    userInput.style.height = 'auto';
-                    return; // Stop further processing
-                }
-
-                // Check for questions about creation
-                const creationQuestions = ['من صنعك', 'who made you', 'who created you', 'بأي طريقة اخرى', 'بأي لغة', 'how were you made', 'what language are you built in'];
-                const isCreationQuestion = creationQuestions.some(q => lowerCaseMessage.includes(q));
-
-                if (isCreationQuestion) {
-                    displayMessage('ai', 'صنعني محمد العروسي يعيش في تونس عاصمة صفاقس');
-                    userInput.value = '';
-                    imageInput.value = '';
-                    userInput.style.height = 'auto';
-                    return; // Stop further processing
-                }
-
-                // كشف لغة الرسالة
-                detectedLanguage = detectLanguage(message);
-                updateLanguageDisplay();
-
-                loadingIndicator.style.display = 'flex';
-                sendButton.disabled = true;
-
-                const userParts = [];
-                if (message) {
-                    userParts.push({ text: message });
-                    displayMessage('user', message);
-                }
-
-                const imageParts = [];
-                if (files.length > 0) {
-                    for (const file of files) {
-                        const base64Data = await fileToBase64(file);
-                        imageParts.push({
-                            inlineData: {
-                                mimeType: file.type,
-                                data: base64Data
-                            }
-                        });
-                        displayMessage('user', `data:${file.type};base64,${base64Data}`, true);
-                    }
-                }
-
-                userInput.value = '';
-                imageInput.value = '';
-                userInput.style.height = 'auto';
-
-                const currentMessageContent = [...userParts, ...imageParts];
-                conversationHistory.push({ role: "user", parts: currentMessageContent });
-
-                try {
-                    const endpoint = imageParts.length > 0 ? IMAGE_AI_ENDPOINT : CONVERSATIONAL_AI_ENDPOINT;
-                    
-                    const response = await fetch(endpoint, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify({
-                            contents: conversationHistory,
-                            generationConfig: {
-                                temperature: 0.7,
-                                topP: 0.95,
-                                topK: 40,
-                                maxOutputTokens: 1024,
-                            },
-                        })
-                    });
-
-                    if (!response.ok) {
-                        const errorData = await response.json();
-                        throw new Error(`API Error: ${response.status} - ${errorData.error.message}`);
-                    }
-
-                    const data = await response.json();
-                    let aiResponseParts = [];
-
-                    if (data.candidates && data.candidates.length > 0 && data.candidates[0].content && data.candidates[0].content.parts) {
-                        aiResponseParts = data.candidates[0].content.parts;
-                    }
-
-                    if (aiResponseParts.length === 0) {
-                        displayMessage('ai', "عذرًا، لم أتمكن من الحصول على رد.");
-                    } else {
-                        const modelResponseContent = [];
-                        aiResponseParts.forEach(part => {
-                            if (part.text) {
-                                displayMessage('ai', part.text);
-                                modelResponseContent.push({ text: part.text });
-                            } else if (part.inlineData && part.inlineData.mimeType.startsWith('image/')) {
-                                displayMessage('ai', `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`, true);
-                                modelResponseContent.push({ inlineData: part.inlineData });
-                            }
-                        });
-                        conversationHistory.push({ role: "model", parts: modelResponseContent });
-                    }
-
-                } catch (error) {
-                    console.error('Error:', error);
-                    displayMessage('ai', `خطأ: ${error.message}. يرجى المحاولة مرة أخرى.`);
-                } finally {
-                    loadingIndicator.style.display = 'none';
-                    sendButton.disabled = false;
-                }
-            }
-
-            // أحداث الأزرار
-            sendButton.addEventListener('click', sendMessage);
-            
-            userInput.addEventListener('keypress', (event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault();
-                    sendMessage();
-                }
-            });
-            
-            // تكبير منطقة النص تلقائيًا
-            userInput.addEventListener('input', function() {
-                this.style.height = 'auto';
-                this.style.height = (this.scrollHeight) + 'px';
-            });
-
-            // تحديث اللغة في البداية
-            updateLanguageDisplay();
-        });
-    </script>
+    <script src="https://apis.google.com/js/api.js"></script>
+    <script src="script.js"></script>
 </body>
-
 </html>
